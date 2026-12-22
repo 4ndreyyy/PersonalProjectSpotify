@@ -14,7 +14,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-@CrossOrigin(origins = "http://localhost:5173")
+@CrossOrigin(origins = {
+        "http://localhost:5173",
+        "http://192.168.1.103:5173"
+})
+
 @RestController
 public class HolaController {
 
@@ -150,22 +154,44 @@ public class HolaController {
             return ResponseEntity.badRequest().build();
         }
 
-        String sql = """
-    INSERT INTO entradas_diario
-        (cancion_id, estado_animo, nota, calificacion)
-    VALUES (?, ?, ?, ?)
-    """;
+        String nota = entrada.nota() == null ? "" : entrada.nota().trim();
 
-        jdbcTemplate.update(
-                sql,
-                entrada.cancionId(),
-                entrada.estadoAnimo().trim(),
-                entrada.nota() == null ? "" : entrada.nota().trim(),
-                entrada.calificacion()
-        );
+        if (entrada.fechaEscucha() == null || entrada.fechaEscucha().isBlank()) {
+            String sql = """
+            INSERT INTO entradas_diario
+                (cancion_id, estado_animo, nota, calificacion)
+            VALUES (?, ?, ?, ?)
+            """;
+
+            jdbcTemplate.update(
+                    sql,
+                    entrada.cancionId(),
+                    entrada.estadoAnimo().trim(),
+                    nota,
+                    entrada.calificacion()
+            );
+        } else {
+            String sql = """
+            INSERT INTO entradas_diario
+                (cancion_id, estado_animo, nota, calificacion, fecha_escucha)
+            VALUES (?, ?, ?, ?, TO_TIMESTAMP(?, 'YYYY-MM-DD HH24:MI'))
+            """;
+
+            jdbcTemplate.update(
+                    sql,
+                    entrada.cancionId(),
+                    entrada.estadoAnimo().trim(),
+                    nota,
+                    entrada.calificacion(),
+                    entrada.fechaEscucha()
+            );
+        }
 
         return ResponseEntity.status(HttpStatus.CREATED).build();
     }
+
+
+
     @PutMapping("/api/diario/{id}")
     public ResponseEntity<Void> editarEntrada(
             @PathVariable Long id,
@@ -216,12 +242,13 @@ public class HolaController {
 
 
 /////
-    public record NuevaEntrada(
-            Long cancionId,
-            String estadoAnimo,
-            String nota,
-            Integer calificacion
-    ) {}
+public record NuevaEntrada(
+        Long cancionId,
+        String estadoAnimo,
+        String nota,
+        Integer calificacion,
+        String fechaEscucha
+) {}
 
     public record EntradaDiario(
             Long id,

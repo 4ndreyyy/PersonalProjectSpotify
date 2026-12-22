@@ -1,7 +1,8 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 
-
+const API_BASE =
+    import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080'
 
 const editandoEntradaId = ref(null)
 const cancionEntradaEdicion = ref('')
@@ -9,24 +10,29 @@ const estadoAnimoEdicion = ref('')
 const notaEdicion = ref('')
 const calificacionEdicion = ref(5)
 const calificacion = ref(5)
+
 const entradas = ref([])
 const cancionSeleccionada = ref('')
 const estadoAnimo = ref('')
 const notaDiario = ref('')
+
 const album = ref('')
 const imagen = ref('')
 const spotifyUrl = ref('')
 const consultaSpotify = ref('')
 const resultadosSpotify = ref([])
 const buscandoSpotify = ref(false)
+
 const editandoId = ref(null)
 const tituloEdicion = ref('')
 const artistaEdicion = ref('')
+
 const canciones = ref([])
 const titulo = ref('')
 const artista = ref('')
 const mensaje = ref('')
 const guardando = ref(false)
+
 const textoFiltro = ref('')
 const filtroAnimo = ref('')
 const fechaDesde = ref('')
@@ -42,7 +48,6 @@ const cancionesFiltradas = computed(() => {
           .includes(texto)
   )
 })
-
 
 const entradasFiltradas = computed(() => {
   const texto = textoFiltro.value.trim().toLocaleLowerCase()
@@ -61,6 +66,37 @@ const entradasFiltradas = computed(() => {
         && (!fechaHasta.value || fecha <= fechaHasta.value)
   })
 })
+
+const paginaCanciones = ref(1)
+const paginaEntradas = ref(1)
+const elementosPorPagina = 10
+
+const totalPaginasCanciones = computed(() =>
+    Math.max(1, Math.ceil(cancionesFiltradas.value.length / elementosPorPagina))
+)
+
+const cancionesPaginadas = computed(() => {
+  const inicio = (paginaCanciones.value - 1) * elementosPorPagina
+  return cancionesFiltradas.value.slice(inicio, inicio + elementosPorPagina)
+})
+
+const totalPaginasEntradas = computed(() =>
+    Math.max(1, Math.ceil(entradasFiltradas.value.length / elementosPorPagina))
+)
+
+const entradasPaginadas = computed(() => {
+  const inicio = (paginaEntradas.value - 1) * elementosPorPagina
+  return entradasFiltradas.value.slice(inicio, inicio + elementosPorPagina)
+})
+
+watch(cancionesFiltradas, () => {
+  paginaCanciones.value = 1
+})
+
+watch(entradasFiltradas, () => {
+  paginaEntradas.value = 1
+})
+
 
 const resumen = computed(() => {
   const total = entradas.value.length
@@ -94,10 +130,8 @@ const resumen = computed(() => {
   return { total, promedio, animoFrecuente, artistaFrecuente }
 })
 
-
-
 async function cargarCanciones() {
-  const respuesta = await fetch('http://localhost:8080/api/canciones')
+  const respuesta = await fetch(`${API_BASE}/api/canciones`)
   if (!respuesta.ok) throw new Error(`Error HTTP ${respuesta.status}`)
   canciones.value = await respuesta.json()
 }
@@ -107,7 +141,7 @@ async function agregarCancion() {
   guardando.value = true
 
   try {
-    const respuesta = await fetch('http://localhost:8080/api/canciones', {
+    const respuesta = await fetch(`${API_BASE}/api/canciones`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -130,8 +164,10 @@ async function agregarCancion() {
     spotifyUrl.value = ''
     mensaje.value = 'Canción guardada'
     await cargarCanciones()
+    return true
   } catch (error) {
     mensaje.value = error.message
+    return false
   } finally {
     guardando.value = false
   }
@@ -141,7 +177,7 @@ async function eliminarCancion(id) {
   mensaje.value = ''
 
   try {
-    const respuesta = await fetch(`http://localhost:8080/api/canciones/${id}`, {
+    const respuesta = await fetch(`${API_BASE}/api/canciones/${id}`, {
       method: 'DELETE'
     })
 
@@ -172,7 +208,7 @@ async function guardarEdicion(id) {
   mensaje.value = ''
 
   try {
-    const respuesta = await fetch(`http://localhost:8080/api/canciones/${id}`, {
+    const respuesta = await fetch(`${API_BASE}/api/canciones/${id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -202,7 +238,7 @@ async function buscarSpotify() {
 
   try {
     const respuesta = await fetch(
-        `http://localhost:8080/api/spotify/buscar?q=${encodeURIComponent(consulta)}`
+        `${API_BASE}/api/spotify/buscar?q=${encodeURIComponent(consulta)}`
     )
 
     if (!respuesta.ok) {
@@ -225,11 +261,16 @@ async function guardarDesdeSpotify(cancion) {
   imagen.value = cancion.imagen
   spotifyUrl.value = cancion.spotifyUrl
 
-  await agregarCancion()
+  const guardada = await agregarCancion()
+
+  if (guardada) {
+    resultadosSpotify.value = []
+    consultaSpotify.value = ''
+  }
 }
 
 async function cargarEntradas() {
-  const respuesta = await fetch('http://localhost:8080/api/diario')
+  const respuesta = await fetch(`${API_BASE}/api/diario`)
   if (!respuesta.ok) throw new Error(`Error HTTP ${respuesta.status}`)
   entradas.value = await respuesta.json()
 }
@@ -238,7 +279,7 @@ async function guardarEntrada() {
   mensaje.value = ''
 
   try {
-    const respuesta = await fetch('http://localhost:8080/api/diario', {
+    const respuesta = await fetch(`${API_BASE}/api/diario`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -275,15 +316,6 @@ function spotifyEmbedUrl(url) {
       : ''
 }
 
-onMounted(async () => {
-  try {
-    await cargarCanciones()
-    await cargarEntradas()
-  } catch (error) {
-    mensaje.value = `No se pudieron cargar los datos: ${error.message}`
-  }
-})
-
 function iniciarEdicionEntrada(entrada) {
   editandoEntradaId.value = entrada.id
   cancionEntradaEdicion.value = String(entrada.cancionId)
@@ -304,7 +336,7 @@ async function guardarEdicionEntrada(id) {
   mensaje.value = ''
 
   try {
-    const respuesta = await fetch(`http://localhost:8080/api/diario/${id}`, {
+    const respuesta = await fetch(`${API_BASE}/api/diario/${id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -333,7 +365,7 @@ async function eliminarEntrada(id) {
   mensaje.value = ''
 
   try {
-    const respuesta = await fetch(`http://localhost:8080/api/diario/${id}`, {
+    const respuesta = await fetch(`${API_BASE}/api/diario/${id}`, {
       method: 'DELETE'
     })
 
@@ -348,6 +380,173 @@ async function eliminarEntrada(id) {
   }
 }
 
+function descargarArchivo(nombre, contenido) {
+  const archivo = new Blob(
+      [JSON.stringify(contenido, null, 2)],
+      { type: 'application/json' }
+  )
+
+  const url = URL.createObjectURL(archivo)
+  const enlace = document.createElement('a')
+  enlace.href = url
+  enlace.download = nombre
+  enlace.click()
+  URL.revokeObjectURL(url)
+}
+
+function exportarDiario() {
+  const respaldo = {
+    formato: 'diario-musical',
+    version: 1,
+    exportadoEn: new Date().toISOString(),
+    canciones: canciones.value.map((cancion) => ({
+      titulo: cancion.titulo,
+      artista: cancion.artista,
+      album: cancion.album || '',
+      imagen: cancion.imagen || '',
+      spotifyUrl: cancion.spotifyUrl || ''
+    })),
+    entradas: entradas.value.map((entrada) => ({
+      cancionTitulo: entrada.titulo,
+      cancionArtista: entrada.artista,
+      fechaEscucha: entrada.fechaEscucha,
+      estadoAnimo: entrada.estadoAnimo,
+      nota: entrada.nota || '',
+      calificacion: Number(entrada.calificacion)
+    }))
+  }
+
+  const fecha = new Date().toISOString().slice(0, 10)
+  descargarArchivo(`respaldo-diario-musical-${fecha}.json`, respaldo)
+  mensaje.value = 'Respaldo descargado'
+}
+
+async function importarDiario(evento) {
+  const archivo = evento.target.files?.[0]
+  if (!archivo) return
+
+  let entradasImportadas = 0
+
+  try {
+    const respaldo = JSON.parse(await archivo.text())
+
+    if (
+        respaldo.formato !== 'diario-musical' ||
+        respaldo.version !== 1 ||
+        !Array.isArray(respaldo.canciones) ||
+        !Array.isArray(respaldo.entradas)
+    ) {
+      throw new Error('El archivo no tiene el formato de respaldo esperado')
+    }
+
+    const confirmar = window.confirm(
+        `El respaldo contiene ${respaldo.entradas.length} entradas. ` +
+        'Se agregarán al diario; no se borrarán las actuales. ' +
+        'Si ya importaste este archivo, podrías crear duplicados. ¿Continuar?'
+    )
+
+    if (!confirmar) return
+
+    mensaje.value = 'Importando respaldo...'
+
+    const normalizar = (texto) =>
+        String(texto || '').trim().toLocaleLowerCase()
+
+    // Crear solamente canciones del respaldo que todavía no estén guardadas.
+    for (const cancion of respaldo.canciones) {
+      if (!cancion.titulo || !cancion.artista) {
+        throw new Error('El respaldo contiene una canción sin título o artista')
+      }
+
+      const yaExiste = canciones.value.some(
+          (actual) =>
+              normalizar(actual.titulo) === normalizar(cancion.titulo) &&
+              normalizar(actual.artista) === normalizar(cancion.artista)
+      )
+
+      if (!yaExiste) {
+        const respuesta = await fetch(`${API_BASE}/api/canciones`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            titulo: cancion.titulo,
+            artista: cancion.artista,
+            album: cancion.album || null,
+            imagen: cancion.imagen || null,
+            spotifyUrl: cancion.spotifyUrl || null
+          })
+        })
+
+        if (!respuesta.ok) {
+          throw new Error(`No se pudo importar la canción "${cancion.titulo}"`)
+        }
+      }
+    }
+
+    await cargarCanciones()
+
+    for (const entrada of respaldo.entradas) {
+      const cancion = canciones.value.find(
+          (actual) =>
+              normalizar(actual.titulo) === normalizar(entrada.cancionTitulo) &&
+              normalizar(actual.artista) === normalizar(entrada.cancionArtista)
+      )
+
+      if (!cancion) {
+        throw new Error(
+            `No se encontró la canción "${entrada.cancionTitulo}" para una entrada`
+        )
+      }
+
+      const calificacionImportada = Number(entrada.calificacion)
+
+      if (
+          !entrada.estadoAnimo ||
+          calificacionImportada < 1 ||
+          calificacionImportada > 5 ||
+          !Number.isInteger(calificacionImportada)
+      ) {
+        throw new Error('El respaldo contiene una entrada con datos inválidos')
+      }
+
+      const respuesta = await fetch(`${API_BASE}/api/diario`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          cancionId: Number(cancion.id),
+          estadoAnimo: entrada.estadoAnimo,
+          nota: entrada.nota || '',
+          calificacion: calificacionImportada,
+          fechaEscucha: entrada.fechaEscucha
+        })
+      })
+
+      if (!respuesta.ok) {
+        throw new Error('El servidor rechazó una entrada del respaldo')
+      }
+
+      entradasImportadas++
+    }
+
+    await cargarEntradas()
+    mensaje.value = `Respaldo importado: ${entradasImportadas} entradas agregadas`
+  } catch (error) {
+    mensaje.value = entradasImportadas > 0
+        ? `Importación parcial: se agregaron ${entradasImportadas} entradas. ${error.message}`
+        : `No se pudo importar el respaldo: ${error.message}`
+  } finally {
+    evento.target.value = ''
+  }
+}
+
+onMounted(async () => {
+  try {
+    await cargarCanciones()
+    await cargarEntradas()
+  } catch (error) {
+    mensaje.value = `No se pudieron cargar los datos: ${error.message}`
+  }
+})
 </script>
 
 <template>
@@ -360,6 +559,7 @@ async function eliminarEntrada(id) {
       <a href="#nueva-entrada">Nueva entrada</a>
       <a href="#diario">Mi diario</a>
       <a href="#estadisticas">Estadísticas</a>
+      <a href="#respaldo">Respaldo</a>
     </nav>
 
     <section id="estadisticas">
@@ -386,6 +586,23 @@ async function eliminarEntrada(id) {
           <strong>{{ resumen.artistaFrecuente }}</strong>
         </article>
       </div>
+    </section>
+
+    <section id="respaldo">
+      <h2>Respaldo del diario</h2>
+
+      <button type="button" @click="exportarDiario">
+        Exportar respaldo JSON
+      </button>
+
+      <label>
+        Importar respaldo JSON
+        <input
+            type="file"
+            accept=".json,application/json"
+            @change="importarDiario"
+        />
+      </label>
     </section>
 
     <section id="spotify">
@@ -459,7 +676,7 @@ async function eliminarEntrada(id) {
       />
 
       <ul>
-        <li v-for="cancion in cancionesFiltradas" :key="cancion.id">
+        <li v-for="cancion in cancionesPaginadas" :key="cancion.id">
           <template v-if="editandoId === cancion.id">
             <input v-model="tituloEdicion" aria-label="Título" />
             <input v-model="artistaEdicion" aria-label="Artista" />
@@ -508,6 +725,29 @@ async function eliminarEntrada(id) {
           </template>
         </li>
       </ul>
+
+      <div class="paginacion">
+        <button
+            type="button"
+            :disabled="paginaCanciones <= 1"
+            @click="paginaCanciones--"
+        >
+          Anterior
+        </button>
+
+        <span>
+    Página {{ paginaCanciones }} de {{ totalPaginasCanciones }}
+  </span>
+
+        <button
+            type="button"
+            :disabled="paginaCanciones >= totalPaginasCanciones"
+            @click="paginaCanciones++"
+        >
+          Siguiente
+        </button>
+      </div>
+
     </section>
 
     <section id="nueva-entrada">
@@ -545,7 +785,7 @@ async function eliminarEntrada(id) {
           Nota
           <textarea
               v-model="notaDiario"
-              maxlength="1000"
+              maxlength="4000"
               placeholder="¿Qué te hizo sentir esta canción?"
           ></textarea>
         </label>
@@ -608,7 +848,7 @@ async function eliminarEntrada(id) {
       </div>
 
       <ul>
-        <li v-for="entrada in entradasFiltradas" :key="entrada.id">
+        <li v-for="entrada in entradasPaginadas" :key="entrada.id">
           <template v-if="editandoEntradaId === entrada.id">
             <select v-model="cancionEntradaEdicion" required>
               <option
@@ -629,7 +869,7 @@ async function eliminarEntrada(id) {
               <option>Reflexivo</option>
             </select>
 
-            <textarea v-model="notaEdicion" maxlength="1000"></textarea>
+            <textarea v-model="notaEdicion" maxlength="4000"></textarea>
 
             <div>
               <button
@@ -669,6 +909,28 @@ async function eliminarEntrada(id) {
           </template>
         </li>
       </ul>
+
+      <div class="paginacion">
+        <button
+            type="button"
+            :disabled="paginaEntradas <= 1"
+            @click="paginaEntradas--"
+        >
+          Anterior
+        </button>
+
+        <span>
+    Página {{ paginaEntradas }} de {{ totalPaginasEntradas }}
+  </span>
+
+        <button
+            type="button"
+            :disabled="paginaEntradas >= totalPaginasEntradas"
+            @click="paginaEntradas++"
+        >
+          Siguiente
+        </button>
+      </div>
 
       <p v-if="entradasFiltradas.length === 0">
         No hay entradas que coincidan con esos filtros.
@@ -729,4 +991,140 @@ async function eliminarEntrada(id) {
 section[id] {
   scroll-margin-top: 90px;
 }
+
+.paginacion {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 16px 0 24px;
+}
+
+.paginacion button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+@media (max-width: 700px) {
+  main {
+    width: auto;
+    max-width: none;
+    margin: 0;
+    padding: 14px;
+  }
+
+  h1 {
+    font-size: 2.2rem;
+    line-height: 1.1;
+    margin: 18px 0;
+  }
+
+  h2 {
+    font-size: 1.35rem;
+  }
+
+  section {
+    margin: 20px 0;
+    padding: 14px;
+    border-radius: 14px;
+  }
+
+  .barra-navegacion {
+    top: 4px;
+    justify-content: flex-start;
+    gap: 4px;
+    padding: 6px;
+    border-radius: 14px;
+  }
+
+  .barra-navegacion a {
+    padding: 9px 10px;
+    font-size: 0.9rem;
+  }
+
+  .estadisticas {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  form {
+    display: grid;
+    gap: 12px;
+  }
+
+  form label {
+    display: grid;
+    gap: 6px;
+  }
+
+  input,
+  select,
+  textarea {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  textarea {
+    min-height: 110px;
+  }
+
+  button {
+    min-height: 44px;
+    padding: 9px 13px;
+  }
+
+  .filtros {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  #biblioteca ul,
+  #diario ul,
+  #spotify ul {
+    padding: 0;
+    list-style: none;
+  }
+
+  #biblioteca li,
+  #diario li,
+  #spotify li {
+    margin: 12px 0;
+    padding: 14px;
+    border: 1px solid rgb(255 255 255 / 12%);
+    border-radius: 14px;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  #biblioteca li img,
+  #spotify li img {
+    vertical-align: middle;
+    border-radius: 8px;
+    margin-right: 8px;
+  }
+
+  iframe {
+    display: block;
+    box-sizing: border-box;
+    width: 100% !important;
+    max-width: 400px;
+    margin-top: 12px;
+  }
+
+  .paginacion {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  #diario li p {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+
+
 </style>

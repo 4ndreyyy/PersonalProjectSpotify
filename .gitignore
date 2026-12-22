@@ -18,6 +18,11 @@ target/
 *.iws
 *.iml
 *.ipr
+.env
+.env.*
+!.env.example
+wallet/
+/src/main/resources/application.properties
 
 ### NetBeans ###
 /nbproject/private/
