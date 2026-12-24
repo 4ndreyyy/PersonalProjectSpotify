@@ -16,7 +16,8 @@ import java.util.List;
 
 @CrossOrigin(origins = {
         "http://localhost:5173",
-        "http://192.168.1.103:5173"
+        "http://192.168.1.103:5173",
+        "http://100.96.108.19:5173"
 })
 
 @RestController
